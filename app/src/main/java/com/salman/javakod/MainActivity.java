@@ -7,6 +7,8 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
+import android.content.Intent;
+import android.net.Uri;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -19,6 +21,7 @@ import org.json.JSONObject;
 
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.io.OutputStream;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -36,6 +39,9 @@ public class MainActivity extends Activity {
     private TextView output;
     private Button chatButton;
     private Button buildButton;
+    private Button downloadButton;
+
+    private String downloadUrl = "";
 
     private final ExecutorService executor =
             Executors.newSingleThreadExecutor();
@@ -55,6 +61,7 @@ public class MainActivity extends Activity {
         title.setTextSize(28);
         title.setTypeface(null, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
+
         root.addView(title, new LinearLayout.LayoutParams(
                 -1, 65
         ));
@@ -64,6 +71,7 @@ public class MainActivity extends Activity {
         subtitle.setTextColor(Color.LTGRAY);
         subtitle.setTextSize(14);
         subtitle.setGravity(Gravity.CENTER);
+
         root.addView(subtitle);
 
         input = new EditText(this);
@@ -78,20 +86,35 @@ public class MainActivity extends Activity {
 
         LinearLayout.LayoutParams inputParams =
                 new LinearLayout.LayoutParams(-1, 120);
+
         inputParams.setMargins(0, 20, 0, 12);
         root.addView(input, inputParams);
 
         chatButton = new Button(this);
         chatButton.setText("ارسال پیام");
+
         root.addView(chatButton, new LinearLayout.LayoutParams(
                 -1, 55
         ));
 
         buildButton = new Button(this);
         buildButton.setText("ساخت APK");
-        root.addView(buildButton, new LinearLayout.LayoutParams(
-                -1, 55
-        ));
+
+        LinearLayout.LayoutParams buildParams =
+                new LinearLayout.LayoutParams(-1, 55);
+
+        buildParams.setMargins(0, 8, 0, 0);
+        root.addView(buildButton, buildParams);
+
+        downloadButton = new Button(this);
+        downloadButton.setText("دانلود فایل خروجی APK");
+        downloadButton.setVisibility(View.GONE);
+
+        LinearLayout.LayoutParams downloadParams =
+                new LinearLayout.LayoutParams(-1, 55);
+
+        downloadParams.setMargins(0, 8, 0, 0);
+        root.addView(downloadButton, downloadParams);
 
         TextView resultTitle = new TextView(this);
         resultTitle.setText("پاسخ JAVA KOD:");
@@ -101,6 +124,7 @@ public class MainActivity extends Activity {
 
         LinearLayout.LayoutParams resultTitleParams =
                 new LinearLayout.LayoutParams(-1, -2);
+
         resultTitleParams.setMargins(0, 20, 0, 8);
         root.addView(resultTitle, resultTitleParams);
 
@@ -108,7 +132,10 @@ public class MainActivity extends Activity {
         scroll.setFillViewport(true);
 
         output = new TextView(this);
-        output.setText("سلام! درخواست ساخت برنامه یا سؤال خود را بنویسید.");
+        output.setText(
+                "سلام! درخواست ساخت برنامه یا سؤال خود را بنویسید."
+        );
+
         output.setTextColor(Color.WHITE);
         output.setTextSize(15);
         output.setPadding(15, 15, 15, 15);
@@ -121,16 +148,107 @@ public class MainActivity extends Activity {
         scroll.addView(output);
 
         LinearLayout.LayoutParams scrollParams =
-                new LinearLayout.LayoutParams(
-                        -1, 0, 1
-                );
+                new LinearLayout.LayoutParams(-1, 0, 1);
+
         scrollParams.setMargins(0, 0, 0, 10);
         root.addView(scroll, scrollParams);
 
         setContentView(root);
 
         chatButton.setOnClickListener(v -> sendRequest(false));
+
         buildButton.setOnClickListener(v -> sendRequest(true));
+
+        downloadButton.setOnClickListener(v -> openDownload());
+    }
+
+    private JSONObject requestServer(
+            String path,
+            JSONObject data
+    ) throws Exception {
+
+        HttpURLConnection connection = null;
+
+        try {
+            URL url = new URL(SERVER + path);
+
+            connection = (HttpURLConnection) url.openConnection();
+
+            connection.setRequestMethod(
+                    data == null ? "GET" : "POST"
+            );
+
+            connection.setConnectTimeout(30000);
+            connection.setReadTimeout(180000);
+
+            connection.setRequestProperty(
+                    "Accept", "application/json"
+            );
+
+            if (data != null) {
+                connection.setDoOutput(true);
+
+                connection.setRequestProperty(
+                        "Content-Type",
+                        "application/json; charset=UTF-8"
+                );
+
+                byte[] bytes = data.toString().getBytes(
+                        StandardCharsets.UTF_8
+                );
+
+                try (OutputStream stream =
+                             connection.getOutputStream()) {
+                    stream.write(bytes);
+                    stream.flush();
+                }
+            }
+
+            int status = connection.getResponseCode();
+
+            InputStream stream = status >= 200 && status < 300
+                    ? connection.getInputStream()
+                    : connection.getErrorStream();
+
+            StringBuilder response = new StringBuilder();
+
+            if (stream != null) {
+                BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(
+                                stream,
+                                StandardCharsets.UTF_8
+                        )
+                );
+
+                String line;
+
+                while ((line = reader.readLine()) != null) {
+                    response.append(line);
+                }
+
+                reader.close();
+            }
+
+            JSONObject result = new JSONObject(
+                    response.toString()
+            );
+
+            if (status < 200 || status >= 300) {
+                throw new Exception(
+                        result.optString(
+                                "error",
+                                "خطای سرور: " + status
+                        )
+                );
+            }
+
+            return result;
+
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
     }
 
     private void sendRequest(boolean build) {
@@ -145,130 +263,182 @@ public class MainActivity extends Activity {
         chatButton.setEnabled(false);
         buildButton.setEnabled(false);
 
-        output.setText(
+        downloadUrl = "";
+        downloadButton.setVisibility(View.GONE);
+
+        showText(
                 build
-                ? "در حال تولید فایل‌های پروژه و ارسال به GitHub...\nلطفاً صبر کنید."
+                ? "در حال ارسال درخواست ساخت پروژه به سرور..."
                 : "در حال دریافت پاسخ هوش مصنوعی..."
         );
 
         executor.execute(() -> {
 
-            HttpURLConnection connection = null;
-
             try {
-                URL url = new URL(
-                        SERVER + (build ? "/build" : "/chat")
-                );
-
-                connection = (HttpURLConnection) url.openConnection();
-                connection.setRequestMethod("POST");
-                connection.setConnectTimeout(30000);
-                connection.setReadTimeout(180000);
-                connection.setDoOutput(true);
-                connection.setRequestProperty(
-                        "Content-Type",
-                        "application/json; charset=UTF-8"
-                );
-
                 JSONObject request = new JSONObject();
                 request.put("message", message);
 
-                byte[] data = request.toString().getBytes(
-                        StandardCharsets.UTF_8
+                JSONObject result = requestServer(
+                        build ? "/build" : "/chat",
+                        request
                 );
 
-                try (OutputStream stream =
-                             connection.getOutputStream()) {
-                    stream.write(data);
-                    stream.flush();
-                }
-
-                int status = connection.getResponseCode();
-
-                InputStream stream = status >= 200 && status < 300
-                        ? connection.getInputStream()
-                        : connection.getErrorStream();
-
-                StringBuilder response = new StringBuilder();
-
-                if (stream != null) {
-                    BufferedReader reader = new BufferedReader(
-                            new InputStreamReader(
-                                    stream,
-                                    StandardCharsets.UTF_8
-                            )
-                    );
-
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        response.append(line);
-                    }
-                    reader.close();
-                }
-
-                JSONObject result = new JSONObject(
-                        response.toString()
-                );
-
-                boolean success = result.optBoolean(
-                        "success", false
-                );
-
-                String display;
-
-                if (!success || status < 200 || status >= 300) {
-                    display = "خطا:\n" +
+                if (!result.optBoolean("success", false)) {
+                    throw new Exception(
                             result.optString(
                                     "error",
-                                    "پاسخ سرور نامعتبر است."
-                            );
-                } else if (build) {
-
-                    display = result.optString(
-                            "message",
-                            "درخواست ساخت به سرور ارسال شد."
-                    );
-
-                    display += "\n\nتعداد فایل‌ها: " +
-                            result.optInt("files", 0);
-
-                    display += "\n\nمخزن GitHub:\n" +
-                            result.optString("repository", "");
-
-                    display += "\n\nصفحه پیگیری ساخت APK:\n" +
-                            result.optString("actions", "");
-
-                    display += "\n\nبرای بررسی نتیجه ساخت، صفحه Actions را باز کنید.";
-                } else {
-
-                    display = result.optString(
-                            "reply",
-                            "پاسخی دریافت نشد."
+                                    "عملیات ناموفق بود."
+                            )
                     );
                 }
 
-                final String finalDisplay = display;
-
-                runOnUiThread(() -> output.setText(finalDisplay));
+                if (build) {
+                    processBuild(result);
+                } else {
+                    showText(
+                            result.optString(
+                                    "reply",
+                                    "پاسخی دریافت نشد."
+                            )
+                    );
+                }
 
             } catch (Exception e) {
-
-                String error = "ارتباط با سرور ناموفق بود:\n" +
-                        e.getMessage();
-
-                runOnUiThread(() -> output.setText(error));
+                showText("خطا:\n" + e.getMessage());
 
             } finally {
-
-                if (connection != null) {
-                    connection.disconnect();
-                }
-
                 runOnUiThread(() -> {
                     chatButton.setEnabled(true);
                     buildButton.setEnabled(true);
                 });
             }
+        });
+    }
+
+    private void processBuild(JSONObject result)
+            throws Exception {
+
+        String sha = result.optString("commit", "");
+
+        if (sha.isEmpty()) {
+            throw new Exception(
+                    "شناسه کامیت از سرور دریافت نشد."
+            );
+        }
+
+        StringBuilder message = new StringBuilder();
+
+        message.append("پروژه در GitHub ثبت شد.\n\n");
+
+        message.append("تعداد فایل‌ها: ");
+        message.append(result.optInt("files", 0));
+
+        message.append("\n\nدر حال ساخت APK...");
+
+        showText(message.toString());
+
+        String encodedSha = URLEncoder.encode(
+                sha, "UTF-8"
+        );
+
+        for (int i = 1; i <= 120; i++) {
+
+            Thread.sleep(5000);
+
+            JSONObject status = requestServer(
+                    "/status?sha=" + encodedSha,
+                    null
+            );
+
+            String state = status.optString(
+                    "status", ""
+            );
+
+            if ("success".equals(state)) {
+
+                String link = status.optString(
+                        "download", ""
+                );
+
+                if (link.isEmpty()) {
+                    throw new Exception(
+                            "ساخت موفق بود اما لینک دانلود خالی است."
+                    );
+                }
+
+                downloadUrl = link;
+
+                String finalText =
+                        "ساخت APK با موفقیت انجام شد!\n\n" +
+                        "لینک دانلود فایل خروجی:\n" +
+                        link +
+                        "\n\nفایل ZIP را دانلود و استخراج کن. " +
+                        "سپس app-debug.apk را نصب کن.";
+
+                showText(finalText);
+
+                runOnUiThread(() ->
+                        downloadButton.setVisibility(View.VISIBLE)
+                );
+
+                return;
+            }
+
+            if ("failed".equals(state) ||
+                    "missing".equals(state)) {
+
+                throw new Exception(
+                        status.optString(
+                                "message",
+                                "ساخت APK ناموفق بود."
+                        ) +
+                        "\n\n" +
+                        status.optString("actions", "")
+                );
+            }
+
+            showText(
+                    "در حال ساخت APK...\n\n" +
+                    "وضعیت: " + state +
+                    "\n\nلطفاً صبر کنید. بررسی شماره " +
+                    i + " از 120"
+            );
+        }
+
+        throw new Exception(
+                "زمان انتظار تمام شد. صفحه GitHub Actions را بررسی کن."
+        );
+    }
+
+    private void openDownload() {
+
+        if (downloadUrl == null || downloadUrl.isEmpty()) {
+            return;
+        }
+
+        try {
+            Intent intent = new Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse(downloadUrl)
+            );
+
+            startActivity(intent);
+
+        } catch (Exception e) {
+            showText(
+                    "باز کردن لینک دانلود ناموفق بود:\n" +
+                    e.getMessage()
+            );
+        }
+    }
+
+    private void showText(String text) {
+        runOnUiThread(() -> {
+            output.setText(text);
+            output.setAutoLinkMask(Linkify.WEB_URLS);
+            output.setMovementMethod(
+                    LinkMovementMethod.getInstance()
+            );
         });
     }
 
