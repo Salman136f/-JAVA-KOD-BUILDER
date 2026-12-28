@@ -5,5 +5,12 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
-rootProject.name = "JavaKodCalculator"
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+rootProject.name = "SimpleJavaTimer"
 include(":app")
