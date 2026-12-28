@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="16dp"
+    android:background="#F0F0F0"
+    tools:context=".MainActivity">
+
+    <!-- Display Screen -->
+    <TextView
+        android:id="+id/display"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:text="0"
+        android:textSize="48sp"
+        android:gravity="end|center_vertical"
+        android:fontFamily="monospace"
+        android:background="#FFFFFF"
+        android:padding="20dp"
+        android:contentDescription="Display Screen"/>
+
+    <!-- Buttons Grid -->
+    <GridLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="2"
+        android:columnCount="4"
+        android:rowCount="5"
+        android:layout_marginTop="16dp">
+
+        <!-- Row 1 -->
+        <Button
+            android:id="+id/button_clear"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_columnWeight="1"
+            android:layout_rowWeight="1"
+            android:text="بدون (C)"
+            android:textSize="20sp"
+            android:textColor="#D32F2F"
+            android:layout_margin="4dp"
+            style="@style/CalculatorButton"/>
+
+        <Button
+            android:id="+id/button_div"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_columnWeight="1"
+            android:layout_rowWeight="1"
+            android:text="/"
+            android:textSize="24sp"
+            android:layout_margin="4dp"
+            style="@style/CalculatorButton"/>
+
+        <!-- Placeholder for alignment -->
+        <Space android:layout_width="0dp" android:layout_height="0dp

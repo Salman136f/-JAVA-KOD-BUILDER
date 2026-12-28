@@ -1,489 +1,135 @@
-
 package com.salman.javakod;
 
-import android.app.Activity;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.view.Gravity;
 import android.view.View;
-import android.view.inputmethod.InputMethodManager;
-import android.content.Context;
-import android.content.Intent;
-import android.net.Uri;
 import android.widget.Button;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
+import androidx.appcompat.app.AppCompatActivity;
 
-import org.json.JSONObject;
-
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-
-public class MainActivity extends Activity {
-
-    private static final String SERVER =
-        "https://salman-ai-server.mehrdad-1-hashemi.workers.dev";
-
-    private final int BG = Color.rgb(13, 17, 28);
-    private final int PANEL = Color.rgb(24, 31, 47);
-    private final int BLUE = Color.rgb(67, 117, 255);
-    private final int GREEN = Color.rgb(35, 190, 130);
-    private final int WHITE = Color.WHITE;
-    private final int MUTED = Color.rgb(160, 173, 195);
-
-    private LinearLayout root, messages;
-    private EditText input;
-    private TextView status;
-    private Button buildButton, downloadButton;
-
-    private final Handler handler = new Handler(Looper.getMainLooper());
-
-    private volatile boolean building = false;
-    private int pollCount = 0;
-    private String downloadUrl = "";
+public class MainActivity extends AppCompatActivity {
+    private TextView display;
+    private String currentInput = "";
+    private String firstOperand = "";
+    private String operator = "";
+    private boolean shouldResetDisplay = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
 
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
+        display = findViewById(R.id.display);
 
-        createInterface();
-
-        addMessage(
-            "سلام! من JAVA KOD هستم. 🤖\n\n" +
-            "درخواستت را بنویس تا در کدنویسی و ساخت برنامه اندروید کمکت کنم.",
-            false
-        );
-
-        checkServer();
+        setupButtons();
     }
 
-    private GradientDrawable shape(int color, int radius) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(radius);
-        return d;
-    }
+    private void setupButtons() {
+        int[] buttonIds = {
+                R.id.button_0, R.id.button_1, R.id.button_2, R.id.button_3,
+                R.id.button_4, R.id.button_5, R.id.button_6, R.id.button_7,
+                R.id.button_8, R.id.button_9, R.id.button_div, R.id.button_mul,
+                R.id.button_sub, R.id.button_add, R.id.button_clear, R.id.button_eq
+        };
 
-    private TextView text(String value, int size, int color) {
-        TextView t = new TextView(this);
-        t.setText(value);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        return t;
-    }
-
-    private Button makeButton(String title, int color) {
-        Button b = new Button(this);
-        b.setText(title);
-        b.setTextColor(WHITE);
-        b.setTextSize(14);
-        b.setAllCaps(false);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setBackground(shape(color, 24));
-        b.setPadding(12, 8, 12, 8);
-        return b;
-    }
-
-    private void createInterface() {
-
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
-        root.setPadding(16, 12, 16, 10);
-        setContentView(root);
-
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(15, 12, 15, 12);
-        header.setBackground(shape(PANEL, 20));
-
-        LinearLayout titleBox = new LinearLayout(this);
-        titleBox.setOrientation(LinearLayout.VERTICAL);
-
-        TextView title = text("JAVA KOD", 22, WHITE);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-
-        TextView subtitle = text("دستیار هوشمند برنامه‌نویسی", 12, MUTED);
-
-        titleBox.addView(title);
-        titleBox.addView(subtitle);
-
-        header.addView(titleBox, new LinearLayout.LayoutParams(0, -2, 1));
-
-        TextView logo = text("✦", 30, BLUE);
-        logo.setGravity(Gravity.CENTER);
-        header.addView(logo, new LinearLayout.LayoutParams(45, 45));
-
-        root.addView(header);
-
-        status = text("● در حال اتصال به سرور...", 12, MUTED);
-        status.setPadding(8, 10, 8, 10);
-        root.addView(status);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackground(shape(PANEL, 20));
-
-        messages = new LinearLayout(this);
-        messages.setOrientation(LinearLayout.VERTICAL);
-        messages.setPadding(12, 15, 12, 15);
-
-        scroll.addView(messages);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        downloadButton = makeButton("⬇ دانلود فایل خروجی APK", GREEN);
-        downloadButton.setVisibility(View.GONE);
-
-        downloadButton.setOnClickListener(v -> {
-            if (!downloadUrl.isEmpty()) {
-                try {
-                    startActivity(new Intent(
-                        Intent.ACTION_VIEW,
-                        Uri.parse(downloadUrl)
-                    ));
-                } catch (Exception e) {
-                    addMessage("باز کردن لینک دانلود ناموفق بود.", false);
+        for (int id : buttonIds) {
+            Button btn = findViewById(id);
+            btn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    handleButtonClick(v);
                 }
-            }
-        });
-
-        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-1, -2);
-        dp.setMargins(0, 10, 0, 5);
-        root.addView(downloadButton, dp);
-
-        LinearLayout inputPanel = new LinearLayout(this);
-        inputPanel.setOrientation(LinearLayout.VERTICAL);
-        inputPanel.setPadding(10, 10, 10, 10);
-        inputPanel.setBackground(shape(PANEL, 20));
-
-        input = new EditText(this);
-        input.setTextColor(WHITE);
-        input.setHintTextColor(MUTED);
-        input.setHint("درخواستت رو اینجا بنویس...");
-        input.setTextSize(15);
-        input.setGravity(Gravity.TOP | Gravity.RIGHT);
-        input.setMinLines(2);
-        input.setMaxLines(5);
-        input.setPadding(12, 10, 12, 10);
-        input.setBackground(shape(BG, 14));
-
-        inputPanel.addView(input, new LinearLayout.LayoutParams(-1, -2));
-
-        LinearLayout buttons = new LinearLayout(this);
-        buttons.setGravity(Gravity.CENTER_VERTICAL);
-
-        Button sendButton = makeButton("ارسال پیام", BLUE);
-        buildButton = makeButton("⚙ ساخت APK", GREEN);
-
-        buttons.addView(sendButton, new LinearLayout.LayoutParams(0, -2, 1));
-
-        View space = new View(this);
-        buttons.addView(space, new LinearLayout.LayoutParams(10, 1));
-
-        buttons.addView(buildButton, new LinearLayout.LayoutParams(0, -2, 1));
-
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
-        bp.setMargins(0, 9, 0, 0);
-        inputPanel.addView(buttons, bp);
-
-        root.addView(inputPanel);
-
-        sendButton.setOnClickListener(v -> sendMessage());
-        buildButton.setOnClickListener(v -> buildProject());
-    }
-
-    private void addMessage(String message, boolean user) {
-        LinearLayout line = new LinearLayout(this);
-        line.setGravity(user ? Gravity.RIGHT : Gravity.LEFT);
-        line.setPadding(0, 5, 0, 5);
-
-        TextView bubble = text(message, 14, WHITE);
-        bubble.setGravity(Gravity.RIGHT);
-        bubble.setPadding(14, 11, 14, 11);
-        bubble.setMaxWidth(
-            (int)(getResources().getDisplayMetrics().widthPixels * 0.78)
-        );
-        bubble.setBackground(shape(user ? BLUE : BG, 18));
-
-        line.addView(bubble);
-        messages.addView(line);
-
-        if (messages.getParent() instanceof ScrollView) {
-            ScrollView scroll = (ScrollView) messages.getParent();
-            scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+            });
         }
     }
 
-    private void setStatus(String message, int color) {
-        status.setText("● " + message);
-        status.setTextColor(color);
+    private void handleButtonClick(View v) {
+        int id = v.getId();
+
+        if (id == R.id.button_clear) {
+            clearAll();
+        } else if (id == R.id.button_eq) {
+            calculate();
+        } else if (id == R.id.button_add || id == R.id.button_sub ||
+                id == R.id.button_mul || id == R.id.button_div) {
+            setOperator(((Button) v).getText().toString());
+        } else {
+            appendNumber(((Button) v).getText().toString());
+        }
     }
 
-    private void hideKeyboard() {
-        try {
-            InputMethodManager imm =
-                (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-            imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
-        } catch (Exception ignored) {}
+    private void appendNumber(String number) {
+        if (currentInput.equals("0") && !operator.isEmpty()) {
+            currentInput = number;
+        } else {
+            currentInput += number;
+        }
+
+        if (shouldResetDisplay) {
+            currentInput = number;
+            shouldResetDisplay = false;
+        }
+        updateDisplay();
     }
 
-    private void sendMessage() {
-        String message = input.getText().toString().trim();
-        if (message.isEmpty()) return;
-
-        input.setText("");
-        hideKeyboard();
-        addMessage(message, true);
-        setStatus("در حال دریافت پاسخ هوش مصنوعی...", BLUE);
-
-        new Thread(() -> {
-            try {
-                JSONObject body = new JSONObject();
-                body.put("message", message);
-
-                JSONObject result = request(SERVER + "/chat", body);
-                String reply = result.optString("reply", "پاسخی دریافت نشد.");
-
-                handler.post(() -> {
-                    addMessage(reply, false);
-                    setStatus("سرور آماده است", GREEN);
-                });
-
-            } catch (Exception e) {
-                handler.post(() -> {
-                    addMessage("خطا در ارتباط با سرور:\n" + e.getMessage(), false);
-                    setStatus("خطا در ارتباط", Color.RED);
-                });
-            }
-        }).start();
+    private void setOperator(String op) {
+        if (!firstOperand.isEmpty() && !operator.isEmpty() && !shouldResetDisplay) {
+            calculate();
+        }
+        firstOperand = currentInput;
+        operator = op;
+        shouldResetDisplay = false;
     }
 
-    private void buildProject() {
-        if (building) {
-            addMessage("ساخت پروژه در حال انجام است؛ لطفاً صبر کن.", false);
+    private void calculate() {
+        if (firstOperand.isEmpty() || currentInput.isEmpty() || operator.isEmpty()) {
             return;
         }
 
-        String message = input.getText().toString().trim();
+        double num1 = Double.parseDouble(firstOperand);
+        double num2 = Double.parseDouble(currentInput);
+        double result = 0;
 
-        if (message.isEmpty()) {
-            addMessage("اول توضیح بده چه برنامه‌ای می‌خواهی بسازم.", false);
-            return;
+        switch (operator) {
+            case "+":
+                result = num1 + num2;
+                break;
+            case "-":
+                result = num1 - num2;
+                break;
+            case "*":
+                result = num1 * num2;
+                break;
+            case "/":
+                if (num2 == 0) {
+                    display.setText("خطا");
+                    clearAll();
+                    shouldResetDisplay = true;
+                    return;
+                }
+                result = num1 / num2;
+                break;
         }
 
-        input.setText("");
-        hideKeyboard();
-        addMessage("درخواست ساخت پروژه:\n" + message, true);
-
-        building = true;
-        pollCount = 0;
-        downloadUrl = "";
-        downloadButton.setVisibility(View.GONE);
-        buildButton.setEnabled(false);
-        buildButton.setText("در حال ارسال...");
-        setStatus("در حال ارسال پروژه به GitHub...", BLUE);
-
-        new Thread(() -> {
-            try {
-                JSONObject body = new JSONObject();
-                body.put("message", message);
-
-                JSONObject result = request(SERVER + "/build", body);
-
-                if (!result.optBoolean("success", false)) {
-                    throw new Exception(result.optString("error", "خطای ساخت"));
-                }
-
-                String sha = result.optString("commit", "");
-
-                if (sha.isEmpty()) {
-                    throw new Exception("شناسه پروژه دریافت نشد.");
-                }
-
-                handler.post(() -> {
-                    addMessage(
-                        "پروژه به GitHub ارسال شد.\nاکنون ساخت APK شروع می‌شود.",
-                        false
-                    );
-                    setStatus("در حال ساخت APK...", BLUE);
-                    buildButton.setText("در حال ساخت...");
-                    pollStatus(sha);
-                });
-
-            } catch (Exception e) {
-                handler.post(() -> {
-                    addMessage("خطای ساخت پروژه:\n" + e.getMessage(), false);
-                    finishBuild();
-                    setStatus("ساخت ناموفق", Color.RED);
-                });
-            }
-        }).start();
-    }
-
-    private void pollStatus(String sha) {
-        if (pollCount >= 120) {
-            addMessage("زمان انتظار تمام شد. وضعیت را در GitHub بررسی کن.", false);
-            finishBuild();
-            setStatus("زمان انتظار تمام شد", Color.RED);
-            return;
+        // Format to remove trailing zeros if not a decimal
+        String resultStr = String.valueOf(result);
+        if (resultStr.endsWith(".0")) {
+            resultStr = resultStr.substring(0, resultStr.length() - 2);
         }
-
-        pollCount++;
-
-        new Thread(() -> {
-            try {
-                JSONObject result = request(
-                    SERVER + "/status?sha=" + Uri.encode(sha),
-                    null
-                );
-
-                String state = result.optString("status", "waiting");
-
-                handler.post(() -> {
-                    if ("success".equals(state)) {
-                        downloadUrl = result.optString("download", "");
-
-                        if (!downloadUrl.isEmpty()) {
-                            downloadButton.setVisibility(View.VISIBLE);
-                            addMessage(
-                                "🎉 ساخت APK با موفقیت انجام شد!\nروی دکمه دانلود بزن.",
-                                false
-                            );
-                            setStatus("ساخت APK موفق بود", GREEN);
-                        } else {
-                            addMessage("لینک دانلود دریافت نشد.", false);
-                            setStatus("لینک دانلود موجود نیست", Color.RED);
-                        }
-
-                        finishBuild();
-
-                    } else if ("failed".equals(state) || "missing".equals(state)) {
-                        addMessage(
-                            result.optString("message", "ساخت APK ناموفق بود."),
-                            false
-                        );
-                        finishBuild();
-                        setStatus("ساخت ناموفق", Color.RED);
-
-                    } else {
-                        setStatus(
-                            result.optString("message", "در حال ساخت APK..."),
-                            BLUE
-                        );
-
-                        handler.postDelayed(() -> pollStatus(sha), 5000);
-                    }
-                });
-
-            } catch (Exception e) {
-                handler.post(() -> {
-                    addMessage("خطا در بررسی وضعیت:\n" + e.getMessage(), false);
-                    finishBuild();
-                    setStatus("خطا در بررسی ساخت", Color.RED);
-                });
-            }
-        }).start();
+        currentInput = resultStr;
+        operator = "";
+        firstOperand = "";
+        display.setText(currentInput);
+        shouldResetDisplay = true;
     }
 
-    private void finishBuild() {
-        building = false;
-        buildButton.setEnabled(true);
-        buildButton.setText("⚙ ساخت APK");
+    private void clearAll() {
+        currentInput = "";
+        firstOperand = "";
+        operator = "";
+        updateDisplay();
     }
 
-    private void checkServer() {
-        new Thread(() -> {
-            try {
-                JSONObject result = request(SERVER + "/", null);
-
-                handler.post(() -> {
-                    if ("online".equals(result.optString("status"))) {
-                        setStatus(
-                            "سرور آنلاین است | نسخه " +
-                            result.optString("version", ""),
-                            GREEN
-                        );
-                    } else {
-                        setStatus("وضعیت سرور نامشخص", Color.RED);
-                    }
-                });
-
-            } catch (Exception e) {
-                handler.post(() -> setStatus("سرور در دسترس نیست", Color.RED));
-            }
-        }).start();
-    }
-
-    private JSONObject request(String address, JSONObject data) throws Exception {
-        HttpURLConnection connection = null;
-
-        try {
-            URL url = new URL(address);
-            connection = (HttpURLConnection) url.openConnection();
-
-            connection.setRequestMethod(data == null ? "GET" : "POST");
-            connection.setConnectTimeout(60000);
-            connection.setReadTimeout(120000);
-            connection.setRequestProperty("Accept", "application/json");
-
-            if (data != null) {
-                connection.setDoOutput(true);
-                connection.setRequestProperty(
-                    "Content-Type",
-                    "application/json; charset=UTF-8"
-                );
-
-                byte[] bytes = data.toString().getBytes("UTF-8");
-
-                try (OutputStream output = connection.getOutputStream()) {
-                    output.write(bytes);
-                    output.flush();
-                }
-            }
-
-            int code = connection.getResponseCode();
-
-            InputStream stream = code >= 200 && code < 400
-                ? connection.getInputStream()
-                : connection.getErrorStream();
-
-            StringBuilder response = new StringBuilder();
-
-            if (stream != null) {
-                try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(stream, "UTF-8"))) {
-
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        response.append(line);
-                    }
-                }
-            }
-
-            if (code < 200 || code >= 400) {
-                throw new Exception("HTTP " + code + ": " + response);
-            }
-
-            return new JSONObject(response.toString());
-
-        } finally {
-            if (connection != null) {
-                connection.disconnect();
-            }
-        }
+    private void updateDisplay() {
+        display.setText(currentInput);
     }
 }
